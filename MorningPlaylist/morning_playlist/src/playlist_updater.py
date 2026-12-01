@@ -7,14 +7,80 @@ Morning English プレイリスト更新 & 再生のコアロジック
 4. Spotify Connect で指定デバイスに再生開始
 """
 
+import json
+import os
 import time
 from datetime import datetime
+from pathlib import Path
 
 import spotipy
 
 from shared.config import get_config
 from shared.logger import get_logger
 from shared import slack
+
+
+# 見つかったデバイスの ID を覚えておくファイル。Echo は Spotify をしばらく使わないと
+# devices() の一覧から消えるので、一覧に無い朝はこの ID に直接再生を指示してみる。
+DEVICE_CACHE = Path(__file__).resolve().parent.parent / ".device_cache.json"
+
+
+def _load_device_cache(path: Path = DEVICE_CACHE) -> dict[str, str]:
+    """{デバイス名: デバイスID} を読む。壊れていたら空にする。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {str(k): str(v) for k, v in data.items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _remember_devices(devices: list[dict], path: Path = DEVICE_CACHE) -> None:
+    cache = _load_device_cache(path)
+    cache.update({d["name"]: d["id"] for d in devices if d.get("id")})
+    try:
+        path.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError as e:
+        _logger().warning(f"デバイス ID の保存に失敗しました: {e}")
+
+
+def _play_on_cached_device(sp: spotipy.Spotify, device_name: str, context_uri: str) -> str | None:
+    """一覧に出ていないデバイスへ、覚えておいた ID で再生を指示する。成功したらデバイス名。"""
+    for name, device_id in _load_device_cache().items():
+        if device_name.lower() not in name.lower():
+            continue
+        try:
+            sp.start_playback(device_id=device_id, context_uri=context_uri)
+        except spotipy.SpotifyException as e:
+            _logger().warning(f"覚えておいた '{name}' での再生に失敗: {e}")
+            continue
+        _logger().info(f"再生開始: {name}（覚えておいた ID で指示）")
+        return name
+    return None
+
+
+APP_WAIT_SEC = 40  # Spotify アプリを起動してから Connect の一覧に出るまで待つ最大秒数
+
+
+def _launch_app_and_wait(sp: spotipy.Spotify, device_name: str) -> list[dict]:
+    """config の spotify.launch_app_id があれば PC の Spotify アプリを起動し、
+    device_name が一覧に出るまで待つ。最後に取れた一覧を返す。"""
+    app_id = get_config()["spotify"].get("launch_app_id")
+    devices = sp.devices().get("devices", [])
+    if not app_id or any(device_name.lower() in d["name"].lower() for d in devices):
+        return devices
+    _logger().info(f"'{device_name}' が一覧にないため Spotify アプリを起動します")
+    try:
+        os.startfile(f"shell:AppsFolder\\{app_id}")
+    except OSError as e:
+        _logger().warning(f"Spotify アプリの起動に失敗: {e}")
+        return devices
+    deadline = time.monotonic() + APP_WAIT_SEC
+    while time.monotonic() < deadline:
+        time.sleep(3)
+        devices = sp.devices().get("devices", [])
+        if any(device_name.lower() in d["name"].lower() for d in devices):
+            break
+    return devices
 
 
 def _logger():
@@ -96,10 +162,12 @@ def start_playback(sp: spotipy.Spotify, device_name_override: str | None = None)
     playlist_id = cfg["spotify"]["playlist_id"]
     device_name = device_name_override or cfg["spotify"]["device_name"]
 
-    devices = sp.devices().get("devices", [])
+    context_uri = f"spotify:playlist:{playlist_id}"
+    devices = _launch_app_and_wait(sp, device_name)
     if not devices:
-        _logger().warning("Spotify Connect デバイスが見つかりません")
-        return None
+        _logger().warning("Spotify Connect デバイスが一覧にありません。覚えておいた ID で試します")
+        return _play_on_cached_device(sp, device_name, context_uri)
+    _remember_devices(devices)
 
     # 指定デバイス名を部分一致で検索
     target = None
@@ -108,14 +176,17 @@ def start_playback(sp: spotipy.Spotify, device_name_override: str | None = None)
             target = d
             break
 
-    # 見つからなければアクティブなデバイス、それもなければ先頭
+    # 見つからなければ覚えておいた ID → アクティブなデバイス → 先頭 の順で試す
     if not target:
+        played = _play_on_cached_device(sp, device_name, context_uri)
+        if played:
+            return played
         _logger().warning(f"'{device_name}' が見つからないためフォールバックします")
         target = next((d for d in devices if d["is_active"]), devices[0])
 
     sp.start_playback(
         device_id=target["id"],
-        context_uri=f"spotify:playlist:{playlist_id}",
+        context_uri=context_uri,
     )
     _logger().info(f"再生開始: {target['name']} ({target['type']})")
     return target["name"]
@@ -160,7 +231,9 @@ def send_slack_failure(error: str) -> None:
         slack.section(
             f":warning: *Morning English 更新失敗*\n\n"
             f"エラー: {error}\n"
-            f"前日のプレイリストがそのまま残っています"
+            f"前日のプレイリストがそのまま残っています\n"
+            ":key: 認証エラー（invalid_grant / revoked）なら、PC の "
+            "`MorningPlaylist/morning_playlist` で `scripts/reauth.py` を実行してください"
         ),
     ]
 

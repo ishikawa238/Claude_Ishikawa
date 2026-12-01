@@ -79,6 +79,11 @@ class RunTest(TempEnvTestCase):
         label, minutes = radio.resolve_target(self.config["radio"], datetime(2026, 11, 19, 15, 0))
         self.assertEqual(minutes, 30)  # target_minutes
 
+    def test_plays_on_schedule_defaults_to_vlc(self):
+        self.assertTrue(radio.plays_on_schedule({}))
+        self.assertTrue(radio.plays_on_schedule({"scheduled_player": "vlc"}))
+        self.assertFalse(radio.plays_on_schedule({"scheduled_player": "spotify"}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,15 @@ class AlreadyRunningError(RuntimeError):
     pass
 
 
+def plays_on_schedule(radio_cfg: dict) -> bool:
+    """スケジュール実行のときに VLC で再生するか。
+
+    radio.scheduled_player が "spotify" のときは、朝の再生を MorningPlaylist（Spotify Connect で Echo）に
+    任せて、ここではダウンロードと選曲だけにする。PC がモダンスタンバイ中だと VLC の音が出ないため。
+    """
+    return radio_cfg.get("scheduled_player", "vlc") != "spotify"
+
+
 @dataclass(frozen=True)
 class RunOptions:
     play: bool = True

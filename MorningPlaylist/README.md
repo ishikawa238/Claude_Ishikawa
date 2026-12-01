@@ -1,8 +1,12 @@
 # MorningPlaylist
 
-> **停止中（2026-11-19）**: Spotify のリフレッシュトークンが失効し（2026-10-25 から失敗）、再認証を自動化できないため、
-> 認証不要の RSS 版 [EnglishRadio](../EnglishRadio/README.md) に移行しました。タスク `MorningEnglishPlaylistUpdate` は無効化しています。
-> フォルダは参照用に残しています。
+> **再開（2026-12-01）**: 朝の「再生」だけを担当します（Spotify Connect で Echo に流す）。
+> PC がモダンスタンバイ（画面オフのスリープ）中は VLC の音が出ないため、PC の状態に関係なく鳴る Echo 再生に戻しました。
+> ダウンロードと学習は [EnglishRadio](../EnglishRadio/README.md) が続けて担当し、EnglishRadio のスケジュール実行は
+> `radio.scheduled_player: "spotify"` のとき再生しません。
+>
+> **認証が切れたら**（Slack に `invalid_grant` / `Refresh token revoked`）、`morning_playlist/` で次を実行してブラウザで同意し直す:
+> `.\venv\Scripts\python.exe scripts\reauth.py`
 
 英語ポッドキャストの最新エピソードで Spotify プレイリスト「Morning English」を毎朝自動更新し、Spotify Connect で再生を開始する。
 
@@ -57,7 +61,10 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 `config.json` の `spotify.device_name` を変更する。デバイス名は部分一致で検索される。
 
 - Echo で再生: `"device_name": "Echo"`
-- PC で再生: `"device_name": "Ishikawa"` または Spotify アプリに表示されるデバイス名
+- PC で再生: `"device_name": "ISHIKAWA"` または Spotify アプリに表示されるデバイス名
+- `spotify.launch_app_id`（例: `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`）を入れておくと、指定デバイスが一覧に無いとき PC の Spotify アプリを起動して最大 40 秒待ってから再生する
+- 一度見つかったデバイスの ID は `morning_playlist/.device_cache.json` に保存され、一覧に出ない朝はその ID で再生を試す
+- `schedules` の各要素の `device_name` が優先される（無ければ上の `device_name`）
 
 ## タスクスケジューラ
 

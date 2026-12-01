@@ -29,7 +29,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | タスク | 内容 |
 |---|---|
 | `EnglishRadio_MorningPlay` | 時間割の各開始時刻に朝のラジオを再生（スリープ解除あり） |
-| `EnglishRadio_WebServer` | ログオン時に Web 管理画面を起動（http://127.0.0.1:5210/） |
+| `EnglishRadio_WebServer` | ログオン時・ロック解除時・15分おきに Web 管理画面を起動（http://127.0.0.1:5210/。起動済みなら何もしない） |
 | `EnglishRadio_StudyBatch` | 毎日 09:00 に学習バッチ（文字起こし・和訳・単語）を実行（スリープ解除なし） |
 
 時間割を Web 画面で変えたときは、朝のタスクだけ自動で更新される（`setup_scheduler.ps1 -MorningOnly`）。
@@ -73,6 +73,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | `radio.episodes_per_feed` | 1番組あたり毎回チェックする最新エピソード数 |
 | `radio.feeds` | 番組リスト。`{"name", "url", "enabled"}` |
 | `radio.vlc_path` | VLC の場所。見つからなければ標準のインストール先と PATH も探す |
+| `radio.scheduled_player` | 朝のスケジュール実行で鳴らすもの。`vlc`（既定）か `spotify`。`spotify` のときはダウンロードと選曲だけ行い、再生は `MorningPlaylist`（Echo）に任せる。Web からの手動再生は常に VLC |
 | `paths.*` | DB・ライブラリ・m3u の置き場所（english_radio/ からの相対パス） |
 | `slack.webhook_url` | Slack 通知先。空なら通知をコンソールに表示 |
 | `study.enabled` | 毎朝の学習バッチを動かすか（false でも Web から1話ずつは文字起こしできる） |

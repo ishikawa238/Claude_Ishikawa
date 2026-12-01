@@ -3,6 +3,7 @@
     "target_minutes": 90,
     "episodes_per_feed": 3,
     "vlc_path": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+    "scheduled_player": "vlc",
     "schedules": [
       {"label": "Morning English", "start": "07:00", "end": "08:30", "days": "daily"}
     ],

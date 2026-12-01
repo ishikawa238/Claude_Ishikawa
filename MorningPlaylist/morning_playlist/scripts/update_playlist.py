@@ -20,24 +20,15 @@ repo_root = project_root.parent.parent
 sys.path.insert(0, str(repo_root))
 
 from dotenv import load_dotenv
-import os
 
 # .env 読み込み
 load_dotenv(project_root / ".env")
 
 import spotipy
-from spotipy.oauth2 import SpotifyOAuth
 
 from shared.config import init_config
+from src.auth import cache_path, make_auth_manager
 from src.playlist_updater import run
-
-SCOPES = (
-    "playlist-read-private "
-    "playlist-modify-public "
-    "playlist-modify-private "
-    "user-read-playback-state "
-    "user-modify-playback-state"
-)
 
 
 def main():
@@ -45,13 +36,11 @@ def main():
     init_config(project_root / "config.json")
 
     # Spotify 認証
-    sp = spotipy.Spotify(auth_manager=SpotifyOAuth(
-        client_id=os.getenv("SPOTIFY_CLIENT_ID"),
-        client_secret=os.getenv("SPOTIFY_CLIENT_SECRET"),
-        redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback"),
-        scope=SCOPES,
-        cache_path=str(project_root / ".cache"),
-    ))
+    if not cache_path(project_root).exists():
+        raise SystemExit("Spotify のトークンがありません。scripts/reauth.py で認証してください")
+
+    # タスクスケジューラからの実行でブラウザを開いて止まらないよう open_browser=False
+    sp = spotipy.Spotify(auth_manager=make_auth_manager(project_root, open_browser=False))
 
     run(sp)
 
